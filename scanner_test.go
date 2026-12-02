@@ -123,3 +123,31 @@ func genMap(n int) map[string]interface{} {
 	}
 	return x
 }
+
+// JSON5 block comments must be terminated by */. A // comment may end at EOF.
+func TestScannerCommentEOF(t *testing.T) {
+	tests := []struct {
+		in      string
+		wantErr bool
+	}{
+		{in: `{"a": 1} /* open`, wantErr: true},
+		{in: `{"a": 1} /*/`, wantErr: true},
+		{in: `{"a": 1} /* c */`, wantErr: false},
+		{in: `{"a": 1} // line comment`, wantErr: false},
+	}
+	for _, tt := range tests {
+		var scan scanner
+		err := checkValid([]byte(tt.in), &scan)
+		if tt.wantErr {
+			if err == nil {
+				t.Errorf("checkValid(%q) succeeded, want error", tt.in)
+			} else if err.Error() != "unexpected end of JSON input" {
+				t.Errorf("checkValid(%q) = %q, want %q", tt.in, err.Error(), "unexpected end of JSON input")
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("checkValid(%q) unexpected error: %v", tt.in, err)
+		}
+	}
+}

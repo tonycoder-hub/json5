@@ -94,6 +94,10 @@ type scanner struct {
 	// Reached end of top-level value.
 	endTop bool
 
+	// Inside a /* */ comment. endTop stays set when stateEndTop enters
+	// the comment, so eof must not treat that as a successful end.
+	inBlockComment bool
+
 	// Stack of what we're in the middle of - array values, object keys, object values.
 	parseState []int
 
@@ -152,6 +156,7 @@ func (s *scanner) reset() {
 	s.err = nil
 	s.redo = false
 	s.endTop = false
+	s.inBlockComment = false
 }
 
 // eof tells the scanner that the end of input has been reached.
@@ -160,11 +165,12 @@ func (s *scanner) eof() int {
 	if s.err != nil {
 		return scanError
 	}
-	if s.endTop {
+	// An unterminated block comment is invalid even after a complete value.
+	if s.endTop && !s.inBlockComment {
 		return scanEnd
 	}
 	s.step(s, ' ')
-	if s.endTop {
+	if s.endTop && !s.inBlockComment {
 		return scanEnd
 	}
 	if s.err == nil {
@@ -275,6 +281,7 @@ func stateBeginComment(s *scanner, c byte) int {
 	}
 	if c == '*' {
 		s.step = stateInBlockComment
+		s.inBlockComment = true
 		return scanSkipSpace
 	}
 	return s.error(c, "potentially starting comment")
@@ -309,6 +316,7 @@ func stateInBlockComment(s *scanner, c byte) int {
 
 func stateMaybeEndBlockComment(s *scanner, c byte) int {
 	if c == '/' {
+		s.inBlockComment = false
 		s.step = s.commentEndStep
 		s.commentEndStep = nil
 	}
